@@ -1,0 +1,593 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'">
+<meta name="description" content="Credit Health Analyzer by Dylan Quick. Compute leverage, coverage, Altman Z-score, debt capacity, and stress tests from company financials. Educational tool, not credit advice.">
+<meta property="og:title" content="Credit Health Analyzer - Dylan Quick">
+<meta property="og:description" content="Leverage, coverage, Altman Z-score, debt capacity, and downside stress tests from a single set of financials. Runs entirely in your browser.">
+<meta property="og:type" content="website">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<title>Credit Health Analyzer</title>
+<style>
+  :root{
+    --bg:#0a1120; --panel:#111c31; --panel2:#16233d; --panel3:#0d1729;
+    --line:#24334f; --line2:#2e4062;
+    --text:#e8eef7; --muted:#9db0ca; --faint:#7c90ad;
+    --green:#34d399; --green-d:#0f2e24; --amber:#fbbf24; --amber-d:#33270a;
+    --red:#f87171; --red-d:#38171a; --blue:#60a5fa;
+    --radius:14px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:ui-sans-system,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.55;padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
+  a{color:var(--green)}
+  a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--green);outline-offset:2px}
+  button,[role="button"],select,input:not([type="checkbox"],[type="radio"]){min-height:36px}
+  .wrap{max-width:1180px;margin:0 auto;padding:20px 16px 48px}
+  header.top{padding:10px 0 6px}
+  h1{font-size:clamp(28px,5vw,42px);line-height:1.08;margin:0 0 10px;letter-spacing:-.02em}
+  h1 span{color:var(--green)}
+  .lede{color:var(--muted);max-width:760px;font-size:17px;margin:0}
+  .lede strong{color:var(--text)}
+  .note-strip{margin:16px 0 0;background:var(--green-d);border:1px solid #1d4d3a;border-radius:10px;padding:10px 14px;font-size:14px;color:#c9f5e3}
+  h2{font-size:20px;margin:0 0 6px;letter-spacing:-.01em}
+  h3{font-size:15px;margin:0 0 8px}
+  .sub{color:var(--muted);font-size:14px;margin:0 0 14px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin-top:18px}
+  .panel.alt{background:var(--panel2)}
+  /* Samples */
+  .samples{display:flex;flex-wrap:wrap;gap:10px}
+  .sample-btn{flex:1 1 200px;text-align:left;background:var(--panel3);border:1px solid var(--line2);color:var(--text);border-radius:12px;padding:12px 14px;cursor:pointer;font:inherit}
+  .sample-btn:hover{border-color:var(--green)}
+  .sample-btn[aria-pressed="true"]{border-color:var(--green);background:var(--green-d)}
+  .sample-btn b{display:block;font-size:15px}
+  .sample-btn span{color:var(--muted);font-size:13px}
+  .sample-btn .tag{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:2px 8px;border-radius:999px;margin-bottom:6px}
+  .tag.h{background:#123c2c;color:#6ee7b7}.tag.l{background:#3a2f0c;color:#fcd34d}.tag.d{background:#3d1a1e;color:#fca5a5}
+  /* Layout */
+  .layout{display:grid;grid-template-columns:380px minmax(0,1fr);gap:18px;align-items:start}
+  .layout>*,.panel{min-width:0}
+  .wrap{overflow-x:clip}
+  @media(max-width:900px){.layout{grid-template-columns:1fr}}
+  .layout .panel{margin-top:18px}
+  /* Form */
+  .field{margin-bottom:12px}
+  .field label{display:block;font-size:13px;font-weight:600;color:var(--muted);margin-bottom:4px}
+  .field input,.field select{width:100%;background:var(--panel3);border:1px solid var(--line2);border-radius:9px;color:var(--text);padding:9px 11px;font:inherit;font-size:15px}
+  .field input:hover,.field select:hover{border-color:#3d5578}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+  @media(max-width:420px){.grid2{grid-template-columns:1fr}}
+  .divider{border:none;border-top:1px solid var(--line);margin:16px 0}
+  .hint{font-size:12px;color:var(--faint);margin-top:2px}
+  /* Verdict */
+  .verdict{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
+  .verdict .big{font-size:34px;font-weight:800;letter-spacing:-.02em;line-height:1}
+  .pill{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:4px 10px;border-radius:999px;white-space:nowrap}
+  .pill.healthy{background:#123c2c;color:#6ee7b7}
+  .pill.watch{background:#3a2f0c;color:#fcd34d}
+  .pill.stressed{background:#3d1a1e;color:#fca5a5}
+  .pill.neutral{background:#1e2c47;color:#a9c1e4}
+  /* Ratio cards */
+  .ratios{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:12px}
+  .ratio{background:var(--panel3);border:1px solid var(--line);border-radius:12px;padding:13px 14px}
+  .ratio .name{font-size:13px;color:var(--muted);font-weight:600}
+  .ratio .val{font-size:26px;font-weight:800;letter-spacing:-.01em;margin:2px 0 4px}
+  .ratio .read{font-size:13px;color:var(--muted);margin:0}
+  .ratio .pill{margin-top:8px}
+  /* Tables */
+  .tblwrap{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:14px;min-width:460px}
+  th,td{padding:9px 10px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+  th:first-child,td:first-child{text-align:left;white-space:normal}
+  th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+  td.num{font-variant-numeric:tabular-nums;font-weight:600}
+  tr.break td{background:rgba(248,113,113,.07)}
+  .flag{font-size:12px;font-weight:700}
+  .flag.ok{color:var(--green)}.flag.bad{color:var(--red)}.flag.warn{color:var(--amber)}
+  /* Z gauge */
+  .gauge{position:relative;height:26px;border-radius:8px;background:linear-gradient(to right,#7f1d1d 0%,#7f1d1d 30.2%,#57534e 30.2%,#57534e 49.8%,#14532d 49.8%,#14532d 100%);margin:12px 0 6px;border:1px solid var(--line2)}
+  .gauge .marker{position:absolute;top:-6px;width:4px;height:36px;background:#fff;border-radius:2px;box-shadow:0 0 0 2px #0a1120}
+  .gauge-labels{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
+  .zcomps{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-top:12px}
+  .zcomp{background:var(--panel3);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px}
+  .zcomp b{display:block;font-size:17px}
+  .zcomp span{color:var(--muted)}
+  code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
+  .formula{background:var(--panel3);border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow-x:auto;white-space:nowrap}
+  /* Charts */
+  .charts{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media(max-width:700px){.charts{grid-template-columns:1fr}}
+  .chart-box{background:var(--panel3);border:1px solid var(--line);border-radius:12px;padding:14px}
+  svg{width:100%;height:auto;display:block}
+  .legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--muted);margin-top:8px}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+  /* Headroom */
+  .headroom{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media(max-width:700px){.headroom{grid-template-columns:1fr}}
+  .hcard{background:var(--panel3);border:1px solid var(--line);border-radius:12px;padding:14px}
+  .hcard .val{font-size:24px;font-weight:800}
+  .hcard p{margin:4px 0 0;color:var(--muted);font-size:13px}
+  .meter{height:10px;background:#1c2a44;border-radius:99px;margin-top:10px;overflow:hidden}
+  .meter i{display:block;height:100%;background:var(--green);border-radius:99px}
+  .meter i.warn{background:var(--amber)}.meter i.bad{background:var(--red)}
+  ul.tight{margin:6px 0 0;padding-left:20px;color:var(--muted);font-size:14px}
+  ul.tight li{margin-bottom:6px}
+  ul.tight strong{color:var(--text)}
+  footer{margin-top:28px;border-top:1px solid var(--line);padding-top:18px;color:var(--muted);font-size:14px}
+  footer nav{display:flex;flex-wrap:wrap;gap:8px 20px;margin-bottom:10px}
+  footer a{padding:6px 0;display:inline-block}
+  @media(max-width:560px){
+    table{min-width:0;font-size:12.5px}
+    th,td{white-space:normal;padding:7px 6px}
+    .formula{white-space:normal;word-break:break-word}
+  }
+  .err{background:var(--red-d);border:1px solid #6b2430;color:#fecaca;border-radius:10px;padding:12px 14px;font-size:14px;margin-top:14px}
+  [hidden]{display:none !important}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <h1>Credit Health <span>Analyzer</span></h1>
+  <p class="lede">Enter a company financials once and get the full credit picture: <strong>leverage and coverage ratios, Altman Z-score, debt capacity, covenant headroom, and downside stress tests</strong>. The questions a lender asks, answered with the arithmetic shown.</p>
+  <p class="note-strip">Educational tool, not credit advice and not a credit rating. Everything runs in your browser. Nothing you type leaves this page.</p>
+</header>
+
+<section class="panel" aria-labelledby="samples-h">
+  <h2 id="samples-h">Start with a sample borrower</h2>
+  <p class="sub">Three clearly labeled fictional companies. One click loads the full set of financials, and every field stays editable.</p>
+  <div class="samples">
+    <button type="button" class="sample-btn" id="btn-healthy" aria-pressed="true">
+      <span class="tag h">Sample: Healthy</span>
+      <b>Healthy Industrial Co.</b>
+      <span>Moderate debt, strong coverage, comfortable liquidity.</span>
+    </button>
+    <button type="button" class="sample-btn" id="btn-leveraged" aria-pressed="false">
+      <span class="tag l">Sample: Leveraged</span>
+      <b>Leveraged Retail Co.</b>
+      <span>Heavy debt load and thin margins after an expansion.</span>
+    </button>
+    <button type="button" class="sample-btn" id="btn-distressed" aria-pressed="false">
+      <span class="tag d">Sample: Distressed</span>
+      <b>Distressed Manufacturing Co.</b>
+      <span>Falling earnings, negative retained earnings, tight liquidity.</span>
+    </button>
+  </div>
+</section>
+
+<div class="layout">
+  <section class="panel" aria-labelledby="inputs-h" style="margin-top:18px">
+    <h2 id="inputs-h">Company financials</h2>
+    <p class="sub">Trailing twelve months unless noted. Results update as you type.</p>
+    <form id="inputs" novalidate>
+      <div class="field">
+        <label for="f-name">Company name (optional)</label>
+        <input id="f-name" type="text" autocomplete="off" value="Healthy Industrial Co.">
+      </div>
+      <div class="field">
+        <label for="f-units">Units</label>
+        <select id="f-units">
+          <option value="millions" selected>$ millions</option>
+          <option value="thousands">$ thousands</option>
+          <option value="dollars">$ dollars</option>
+          <option value="billions">$ billions</option>
+        </select>
+        <p class="hint">Ratios do not change with units. Dollar outputs use the unit you pick.</p>
+      </div>
+      <hr class="divider">
+      <div class="grid2">
+        <div class="field"><label for="f-revenue">Revenue</label><input id="f-revenue" type="number" inputmode="decimal" step="any" value="4800"></div>
+        <div class="field"><label for="f-ebitda">EBITDA</label><input id="f-ebitda" type="number" inputmode="decimal" step="any" value="1050"></div>
+        <div class="field"><label for="f-ebit">EBIT</label><input id="f-ebit" type="number" inputmode="decimal" step="any" value="800"></div>
+        <div class="field"><label for="f-interest">Interest expense</label><input id="f-interest" type="number" inputmode="decimal" step="any" value="111"></div>
+        <div class="field"><label for="f-capex">Capital expenditures (optional)</label><input id="f-capex" type="number" inputmode="decimal" step="any" value="320"></div>
+        <div class="field"><label for="f-taxes">Cash taxes paid (optional)</label><input id="f-taxes" type="number" inputmode="decimal" step="any" value="140"></div>
+      </div>
+      <hr class="divider">
+      <div class="grid2">
+        <div class="field"><label for="f-debt">Total debt</label><input id="f-debt" type="number" inputmode="decimal" step="any" value="2120"></div>
+        <div class="field"><label for="f-cash">Cash and equivalents</label><input id="f-cash" type="number" inputmode="decimal" step="any" value="180"></div>
+        <div class="field"><label for="f-ca">Current assets</label><input id="f-ca" type="number" inputmode="decimal" step="any" value="950"></div>
+        <div class="field"><label for="f-cl">Current liabilities</label><input id="f-cl" type="number" inputmode="decimal" step="any" value="620"></div>
+        <div class="field"><label for="f-ta">Total assets</label><input id="f-ta" type="number" inputmode="decimal" step="any" value="4200"></div>
+        <div class="field"><label for="f-tl">Total liabilities</label><input id="f-tl" type="number" inputmode="decimal" step="any" value="2400"></div>
+        <div class="field"><label for="f-re">Retained earnings</label><input id="f-re" type="number" inputmode="decimal" step="any" value="1100"></div>
+        <div class="field"><label for="f-equity">Market value of equity</label><input id="f-equity" type="number" inputmode="decimal" step="any" value="3200"></div>
+      </div>
+      <div class="field">
+        <label for="f-shares">Shares outstanding (optional, same unit scale)</label>
+        <input id="f-shares" type="number" inputmode="decimal" step="any" value="80">
+        <p class="hint">Used only to show an implied share price. For a private firm, enter book equity above instead and the Z-score note below applies.</p>
+      </div>
+      <hr class="divider">
+      <div class="field">
+        <label for="f-floating">Percent of debt at floating rates (%)</label>
+        <input id="f-floating" type="number" inputmode="decimal" step="any" min="0" max="100" value="50">
+        <p class="hint">Drives the rate shock in the stress tests. Default for a typical borrower is often near half the debt stack.</p>
+      </div>
+    </form>
+    <div class="err" id="input-error" hidden role="alert"></div>
+  </section>
+
+  <div>
+    <section class="panel alt" aria-labelledby="verdict-h" style="margin-top:18px">
+      <h2 id="verdict-h">Overall read: <span id="co-name">Healthy Industrial Co.</span></h2>
+      <div class="verdict">
+        <div>
+          <div class="big" id="v-headline">-</div>
+          <span class="pill healthy" id="v-pill">-</span>
+        </div>
+        <p class="sub" id="v-text" style="margin:0;flex:1 1 260px">-</p>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="ratios-h">
+      <h2 id="ratios-h">Ratio dashboard</h2>
+      <p class="sub">Bands are common rules of thumb used for a first pass, not rating agency criteria. Any single ratio can mislead, which is why they are read together.</p>
+      <div class="ratios" id="ratios"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="z-h">
+      <h2 id="z-h">Altman Z-score</h2>
+      <p class="sub">Original 1968 model for public manufacturing companies. Above 2.99 is the safe zone, 1.81 to 2.99 is the grey zone, below 1.81 is the distress zone.</p>
+      <div class="verdict" style="margin-bottom:4px">
+        <div class="big" id="z-value">-</div>
+        <span class="pill neutral" id="z-pill">-</span>
+      </div>
+      <div class="gauge" aria-hidden="true"><div class="marker" id="z-marker" style="left:50%"></div></div>
+      <div class="gauge-labels"><span>Distress: below 1.81</span><span>Grey: 1.81 to 2.99</span><span>Safe: above 2.99</span></div>
+      <div class="zcomps" id="z-comps"></div>
+      <h3 style="margin-top:16px">Formula used</h3>
+      <p class="formula mono">Z = 1.2(X1) + 1.4(X2) + 3.3(X3) + 0.6(X4) + 1.0(X5)</p>
+      <ul class="tight">
+        <li><strong>X1</strong> working capital / total assets, <strong>X2</strong> retained earnings / total assets, <strong>X3</strong> EBIT / total assets, <strong>X4</strong> market value of equity / total liabilities, <strong>X5</strong> revenue / total assets.</li>
+        <li><strong>Limits:</strong> the model was fit on manufacturers from the 1960s. It runs hot for asset-light and service businesses, and X4 needs a market value, so private firms using book equity get a rougher estimate. Treat it as one signal, not a verdict.</li>
+      </ul>
+    </section>
+
+    <section class="panel" aria-labelledby="cap-h">
+      <h2 id="cap-h">Debt capacity</h2>
+      <p class="sub">How much total debt the current EBITDA supports at each leverage level, how much room is left, and how far EBITDA can fall before that level is reached.</p>
+      <div class="tblwrap"><table aria-label="Debt capacity by target leverage">
+        <thead><tr><th scope="col">Target leverage</th><th scope="col">Max total debt</th><th scope="col">Additional capacity</th><th scope="col">EBITDA can fall</th><th scope="col">Status</th></tr></thead>
+        <tbody id="cap-body"></tbody>
+      </table></div>
+    </section>
+
+    <section class="panel" aria-labelledby="head-h">
+      <h2 id="head-h">Covenant-style headroom</h2>
+      <p class="sub">Distance to two common covenant-style thresholds: 4.0x total leverage and 2.0x EBITDA interest coverage. Real covenants vary by loan agreement and often use net debt or fixed charges instead.</p>
+      <div class="headroom">
+        <div class="hcard">
+          <h3>To 4.0x leverage</h3>
+          <div class="val" id="hr-lev-val">-</div>
+          <p id="hr-lev-text">-</p>
+          <div class="meter" aria-hidden="true"><i id="hr-lev-meter" style="width:0%"></i></div>
+        </div>
+        <div class="hcard">
+          <h3>To 2.0x coverage</h3>
+          <div class="val" id="hr-cov-val">-</div>
+          <p id="hr-cov-text">-</p>
+          <div class="meter" aria-hidden="true"><i id="hr-cov-meter" style="width:0%"></i></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="stress-h">
+      <h2 id="stress-h">Stress tests</h2>
+      <p class="sub">What breaks, and in what order. A threshold counts as broken when leverage rises above 4.0x or coverage falls below 2.0x. The rate shock adds 200 basis points to the floating share of debt only.</p>
+      <div class="tblwrap"><table aria-label="Stress test results">
+        <thead><tr><th scope="col">Scenario</th><th scope="col">EBITDA</th><th scope="col">Interest</th><th scope="col">Leverage</th><th scope="col">Coverage</th><th scope="col">First break</th></tr></thead>
+        <tbody id="stress-body"></tbody>
+      </table></div>
+      <p class="sub" id="stress-note" style="margin-top:12px"></p>
+      <div class="charts">
+        <div class="chart-box">
+          <h3>Leverage: total debt / EBITDA (x)</h3>
+          <div id="chart-lev"></div>
+          <div class="legend"><span><i style="background:#34d399"></i>At or under 4.0x</span><span><i style="background:#f87171"></i>Above 4.0x</span></div>
+        </div>
+        <div class="chart-box">
+          <h3>Coverage: EBITDA / interest (x)</h3>
+          <div id="chart-cov"></div>
+          <div class="legend"><span><i style="background:#34d399"></i>At or above 2.0x</span><span><i style="background:#f87171"></i>Below 2.0x</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="how-h">
+      <h2 id="how-h">How it works and limitations</h2>
+      <ul class="tight">
+        <li><strong>Leverage</strong> (total debt / EBITDA) asks how many years of current earnings the debt stack represents. Net leverage subtracts cash, which flatters companies holding cash they may not be free to spend.</li>
+        <li><strong>Coverage</strong> (EBITDA or EBIT / interest) asks whether earnings service the interest bill. EBIT coverage is the stricter read because it charges for depreciation.</li>
+        <li><strong>Current ratio</strong> (current assets / current liabilities) is a liquidity snapshot. It says nothing about how fast inventory or receivables actually turn into cash.</li>
+        <li><strong>Debt / capital</strong> uses total debt over debt plus the equity value you entered. Book and market equity can give very different answers.</li>
+        <li><strong>Free cash flow proxy</strong> is EBITDA minus capital expenditures, cash interest, and cash taxes. It skips working capital swings and mandatory debt amortization, so real free cash flow is usually lower.</li>
+        <li><strong>No cash flow statement detail:</strong> this tool works from summary figures only. It cannot see debt maturities, revolver availability, lease obligations, pensions, or one-time items buried in EBITDA, all of which a real credit review weighs heavily.</li>
+        <li><strong>Snapshot judgment:</strong> ratios describe one period. Trend, industry, and management quality matter as much as any single number here. This is a screening tool, not a credit rating and not a lending decision.</li>
+      </ul>
+    </section>
+  </div>
+</div>
+
+<footer>
+  <nav aria-label="More tools by Dylan Quick">
+    <a href="https://dylanquick.github.io/portfolio-x-ray/">Portfolio X-Ray</a>
+    <a href="https://dylanquick.github.io/monte-carlo-dcf/">Monte Carlo DCF</a>
+    <a href="https://dylanquick.github.io/">All projects at dylanquick.github.io</a>
+  </nav>
+  <p>Built by Dylan Quick. Educational tool for learning credit analysis. Not credit advice, not a credit rating, and not a substitute for a full review of a borrower financial statements and loan documents.</p>
+</footer>
+
+</div>
+<script>
+(function(){
+"use strict";
+var $ = function(id){ return document.getElementById(id); };
+var FIELDS = ["revenue","ebitda","ebit","interest","capex","taxes","debt","cash","ca","cl","ta","tl","re","equity","shares","floating"];
+var SAMPLES = {
+  healthy: { name:"Healthy Industrial Co.", units:"millions", revenue:4800, ebitda:1050, ebit:800, interest:111, capex:320, taxes:140, debt:2120, cash:180, ca:950, cl:620, ta:4200, tl:2400, re:1100, equity:3200, shares:80, floating:50 },
+  leveraged: { name:"Leveraged Retail Co.", units:"millions", revenue:3200, ebitda:380, ebit:210, interest:95, capex:150, taxes:35, debt:1900, cash:60, ca:720, cl:680, ta:2600, tl:2100, re:150, equity:600, shares:45, floating:65 },
+  distressed: { name:"Distressed Manufacturing Co.", units:"millions", revenue:1800, ebitda:120, ebit:-40, interest:88, capex:60, taxes:0, debt:1450, cash:25, ca:380, cl:520, ta:1500, tl:1350, re:-220, equity:180, shares:30, floating:55 }
+};
+var UNIT_LABEL = { millions:"$M", thousands:"$K", dollars:"$", billions:"$B" };
+
+function num(id){
+  var v = parseFloat($("f-"+id).value);
+  return isNaN(v) ? null : v;
+}
+function fmtX(v, d){
+  if (v === null || !isFinite(v)) return "n/a";
+  return v.toFixed(d === undefined ? 2 : d) + "x";
+}
+function fmtPct(v){
+  if (v === null || !isFinite(v)) return "n/a";
+  return (v*100).toFixed(1) + "%";
+}
+function fmtMoney(v, unit){
+  if (v === null || !isFinite(v)) return "n/a";
+  var lab = UNIT_LABEL[unit] || "$M";
+  var s = Math.abs(v) >= 100 ? Math.round(v).toLocaleString("en-US") : v.toFixed(1);
+  return (v < 0 ? "-" : "") + lab.replace("$","$") + (v < 0 ? s.replace("-","") : s);
+}
+function money(v, unit){
+  if (v === null || !isFinite(v)) return "n/a";
+  var lab = UNIT_LABEL[unit] || "$M";
+  var a = Math.abs(v);
+  var s = a >= 1000 ? Math.round(a).toLocaleString("en-US") : (a >= 100 ? String(Math.round(a)) : a.toFixed(1));
+  return (v < 0 ? "-" : "") + "$" + s + lab.slice(1);
+}
+function bandFor(value, healthyFn, watchFn){
+  if (value === null || !isFinite(value)) return "neutral";
+  if (healthyFn(value)) return "healthy";
+  if (watchFn(value)) return "watch";
+  return "stressed";
+}
+function pill(band, text){
+  return '<span class="pill ' + band + '">' + text + '</span>';
+}
+function bandLabel(b){ return b === "healthy" ? "Healthy" : b === "watch" ? "Watch" : b === "stressed" ? "Stressed" : "No read"; }
+
+function compute(){
+  var d = {};
+  FIELDS.forEach(function(f){ d[f] = num(f); });
+  d.name = $("f-name").value.trim();
+  d.units = $("f-units").value;
+  var err = [];
+  if (d.ebitda === null || d.ebitda === 0) err.push("EBITDA is required and cannot be zero.");
+  if (d.debt === null) err.push("Total debt is required.");
+  if (d.interest === null || d.interest === 0) err.push("Interest expense is required and cannot be zero.");
+  var errBox = $("input-error");
+  if (err.length){ errBox.hidden = false; errBox.textContent = err.join(" "); }
+  else { errBox.hidden = true; }
+  return d;
+}
+
+function ratioCards(d){
+  var cards = [];
+  var lev = (d.debt !== null && d.ebitda) ? d.debt / d.ebitda : null;
+  var netLev = (d.debt !== null && d.ebitda) ? (d.debt - (d.cash || 0)) / d.ebitda : null;
+  var covE = (d.ebitda && d.interest) ? d.ebitda / d.interest : null;
+  var covI = (d.ebit !== null && d.interest) ? d.ebit / d.interest : null;
+  var curr = (d.ca !== null && d.cl) ? d.ca / d.cl : null;
+  var dcap = (d.debt !== null && d.equity) ? d.debt / (d.debt + d.equity) : null;
+  var margin = (d.ebitda && d.revenue) ? d.ebitda / d.revenue : null;
+  var fcf = null;
+  if (d.ebitda && d.capex !== null && d.capex !== 0 || (d.ebitda && d.capex === 0)){
+    fcf = d.ebitda - (d.capex || 0) - (d.interest || 0) - (d.taxes || 0);
+  }
+  function push(name, val, format, band, read){
+    cards.push({name:name, val:format(val), band:band, read:read});
+  }
+  push("Total debt / EBITDA", lev, function(v){return fmtX(v);},
+    bandFor(lev, function(v){return v < 3;}, function(v){return v <= 4.5;}),
+    lev === null ? "Needs debt and EBITDA." : lev < 3 ? "Debt load is modest against earnings. Most lenders get comfortable in this range." : lev <= 4.5 ? "Leverage is elevated. Workable, but there is less room for a bad year." : "Leverage is high. Earnings would need to hold up just to keep this stack comfortable.");
+  push("Net debt / EBITDA", netLev, function(v){return fmtX(v);},
+    bandFor(netLev, function(v){return v < 2.5;}, function(v){return v <= 4;}),
+    netLev === null ? "Needs debt, cash, and EBITDA." : netLev < 0 ? "The company holds more cash than debt. Net leverage is not the constraint here." : netLev < 2.5 ? "After cash, the debt load looks light." : netLev <= 4 ? "Net leverage is in the middle range. Cash helps, but the gross stack is still the story." : "Even after cash, leverage stays high.");
+  push("EBITDA / interest coverage", covE, function(v){return fmtX(v);},
+    bandFor(covE, function(v){return v > 5;}, function(v){return v >= 3;}),
+    covE === null ? "Needs EBITDA and interest." : covE > 5 ? "Earnings cover the interest bill several times over." : covE >= 3 ? "Coverage is adequate, with a reasonable cushion over the interest bill." : covE >= 1 ? "Coverage is thin. A modest earnings dip puts interest at risk." : "Earnings do not cover interest. That is the definition of distress on this measure.");
+  push("EBIT / interest coverage", covI, function(v){return fmtX(v);},
+    bandFor(covI, function(v){return v > 3.5;}, function(v){return v >= 2;}),
+    covI === null ? "Needs EBIT and interest." : covI < 0 ? "Operating earnings are negative, so EBIT coverage has no cushion at all." : covI > 3.5 ? "Even after depreciation, operating earnings cover interest comfortably." : covI >= 2 ? "Stricter coverage is acceptable, though tighter than the EBITDA read." : "On the stricter EBIT measure, coverage is weak.");
+  push("Current ratio", curr, function(v){return fmtX(v);},
+    bandFor(curr, function(v){return v > 1.5;}, function(v){return v >= 1;}),
+    curr === null ? "Needs current assets and liabilities." : curr > 1.5 ? "Short-term assets cover short-term bills with room to spare." : curr >= 1 ? "Liquidity is tight but positive. Watch how fast receivables and inventory convert." : "Current liabilities exceed current assets. Near-term bills depend on refinancing or asset sales.");
+  push("Debt / capital", dcap, function(v){return fmtPct(v);},
+    bandFor(dcap, function(v){return v < 0.4;}, function(v){return v <= 0.6;}),
+    dcap === null ? "Needs debt and an equity value." : dcap < 0.4 ? "Equity funds the majority of the capital structure." : dcap <= 0.6 ? "Debt and equity are roughly balanced in the capital structure." : "Creditors fund most of this balance sheet. Equity cushion is thin.");
+  push("EBITDA margin", margin, function(v){return fmtPct(v);},
+    bandFor(margin, function(v){return v > 0.20;}, function(v){return v >= 0.10;}),
+    margin === null ? "Needs revenue and EBITDA." : margin > 0.20 ? "Margins are strong, which gives earnings more durability in a downturn." : margin >= 0.10 ? "Margins are workable. Cost pressure would show up in coverage quickly." : "Margins are thin. Small revenue or cost moves swing EBITDA a lot.");
+  if (d.capex !== null && d.capex !== 0){
+    var fcfBand = fcf === null ? "neutral" : fcf > 0 ? "healthy" : "stressed";
+    cards.push({name:"Free cash flow proxy", val: money(fcf, d.units), band: fcfBand,
+      read: fcf === null ? "Needs EBITDA, capex, interest, and taxes." : fcf > 0 ? "EBITDA minus capex, interest, and cash taxes is positive at " + money(fcf, d.units) + ", before working capital and debt principal. Some cash is left after staying in business." : "The proxy is negative. On these inputs the business does not fund its own capex and interest, before any debt principal."});
+  }
+  return {cards:cards, lev:lev, netLev:netLev, covE:covE, covI:covI, curr:curr, fcf:fcf};
+}
+
+function barChart(el, rows, threshold, isLeverage){
+  var max = threshold * 1.6;
+  rows.forEach(function(r){ if (r.value !== null && isFinite(r.value)) max = Math.max(max, r.value * 1.12); });
+  var W = 460, rowH = 34, top = 6, H = top + rows.length * rowH + 18;
+  var labelW = 104, chartW = W - labelW - 52;
+  var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + (isLeverage ? "Leverage" : "Coverage") + ' bar chart">';
+  var tx = labelW + (threshold / max) * chartW;
+  s += '<line x1="' + tx + '" y1="2" x2="' + tx + '" y2="' + (H - 18) + '" stroke="#fbbf24" stroke-width="2" stroke-dasharray="4 3"></line>';
+  s += '<text x="' + tx + '" y="' + (H - 4) + '" fill="#fbbf24" font-size="10" text-anchor="middle">' + threshold.toFixed(1) + 'x line</text>';
+  rows.forEach(function(r, i){
+    var y = top + i * rowH;
+    var bad = r.value === null || !isFinite(r.value) ? true : (isLeverage ? r.value > threshold : r.value < threshold);
+    var w = (r.value === null || !isFinite(r.value)) ? 0 : Math.max(2, Math.min(chartW, (r.value / max) * chartW));
+    s += '<text x="0" y="' + (y + 17) + '" fill="#9db0ca" font-size="12">' + r.label + '</text>';
+    s += '<rect x="' + labelW + '" y="' + (y + 4) + '" width="' + chartW + '" height="16" rx="4" fill="#1c2a44"></rect>';
+    s += '<rect x="' + labelW + '" y="' + (y + 4) + '" width="' + w + '" height="16" rx="4" fill="' + (bad ? "#f87171" : "#34d399") + '"></rect>';
+    s += '<text x="' + (labelW + chartW + 8) + '" y="' + (y + 17) + '" fill="#e8eef7" font-size="12" font-weight="700">' + fmtX(r.value, 1) + '</text>';
+  });
+  s += "</svg>";
+  el.innerHTML = s;
+}
+
+function render(){
+  var d = compute();
+  var R = ratioCards(d);
+  $("co-name").textContent = d.name || "Unnamed company";
+  /* Ratio cards */
+  var html = "";
+  R.cards.forEach(function(c){
+    html += '<div class="ratio"><div class="name">' + c.name + '</div><div class="val">' + c.val + '</div><p class="read">' + c.read + '</p>' + pill(c.band, bandLabel(c.band)) + '</div>';
+  });
+  $("ratios").innerHTML = html;
+  /* Overall verdict: count stressed bands */
+  var stressed = 0, watch = 0;
+  R.cards.forEach(function(c){ if (c.band === "stressed") stressed++; if (c.band === "watch") watch++; });
+  var vBand, vHead, vText;
+  if (stressed >= 3){ vBand = "stressed"; vHead = "Stressed credit profile"; vText = stressed + " of " + R.cards.length + " core ratios sit in the stressed band. A lender would focus on liquidity, near-term maturities, and whether earnings stabilize before anything else."; }
+  else if (stressed >= 1 || watch >= 3){ vBand = "watch"; vHead = "Mixed credit profile"; vText = "Most ratios hold up, but " + (stressed + watch) + " sit outside the healthy band. The stressed and watch items above are where a credit review would spend its time."; }
+  else if (watch >= 1){ vBand = "watch"; vHead = "Sound, with items to watch"; vText = "No ratio is in the stressed band. The watch items are worth monitoring, but nothing here blocks the credit story on its own."; }
+  else { vBand = "healthy"; vHead = "Healthy credit profile"; vText = "Every core ratio sits in its healthy band. Leverage is moderate, coverage is strong, and liquidity is comfortable on these inputs."; }
+  $("v-headline").textContent = vHead;
+  var vp = $("v-pill"); vp.className = "pill " + vBand; vp.textContent = bandLabel(vBand) + " overall";
+  $("v-text").textContent = vText + (d.shares && d.equity ? " Implied share price on your inputs: $" + (d.equity / d.shares).toFixed(2) + " per share (equity value over shares, both in the same unit scale)." : "");
+  /* Altman Z */
+  var z = null, comps = [];
+  if (d.ta && d.tl){
+    var x1 = ((d.ca || 0) - (d.cl || 0)) / d.ta;
+    var x2 = (d.re || 0) / d.ta;
+    var x3 = (d.ebit || 0) / d.ta;
+    var x4 = (d.equity || 0) / d.tl;
+    var x5 = (d.revenue || 0) / d.ta;
+    z = 1.2*x1 + 1.4*x2 + 3.3*x3 + 0.6*x4 + 1.0*x5;
+    comps = [
+      {k:"X1 x 1.2", v:1.2*x1, note:"Working capital / assets " + fmtPct(x1)},
+      {k:"X2 x 1.4", v:1.4*x2, note:"Retained earnings / assets " + fmtPct(x2)},
+      {k:"X3 x 3.3", v:3.3*x3, note:"EBIT / assets " + fmtPct(x3)},
+      {k:"X4 x 0.6", v:0.6*x4, note:"Equity value / liabilities " + fmtX(x4)},
+      {k:"X5 x 1.0", v:1.0*x5, note:"Revenue / assets " + fmtX(x5)}
+    ];
+  }
+  $("z-value").textContent = z === null ? "n/a" : z.toFixed(2);
+  var zp = $("z-pill");
+  if (z === null){ zp.className = "pill neutral"; zp.textContent = "Needs total assets and liabilities"; }
+  else if (z > 2.99){ zp.className = "pill healthy"; zp.textContent = "Safe zone"; }
+  else if (z >= 1.81){ zp.className = "pill watch"; zp.textContent = "Grey zone"; }
+  else { zp.className = "pill stressed"; zp.textContent = "Distress zone"; }
+  var pct = z === null ? 50 : Math.max(1, Math.min(99, (z / 6) * 100));
+  $("z-marker").style.left = "calc(" + pct + "% - 2px)";
+  $("z-comps").innerHTML = comps.map(function(c){
+    return '<div class="zcomp"><span>' + c.k + '</span><b>' + (c.v >= 0 ? "+" : "") + c.v.toFixed(3) + '</b><span>' + c.note + '</span></div>';
+  }).join("");
+  /* Debt capacity */
+  var capHtml = "";
+  [2,3,4,5].forEach(function(t){
+    if (!d.ebitda || d.debt === null){ capHtml += "<tr><td>" + t.toFixed(1) + "x EBITDA</td><td colspan='4'>Needs EBITDA and debt</td></tr>"; return; }
+    var maxDebt = t * d.ebitda;
+    var addl = maxDebt - d.debt;
+    var floorE = d.debt / t;
+    var decline = (d.ebitda - floorE) / d.ebitda;
+    var breached = addl < 0;
+    capHtml += '<tr' + (breached ? ' class="break"' : "") + '><td>' + t.toFixed(1) + 'x EBITDA</td><td class="num">' + money(maxDebt, d.units) + '</td><td class="num">' + (breached ? "-" + money(-addl, d.units).slice(0) : money(addl, d.units)) + (breached ? "" : "") + '</td><td class="num">' + (decline <= 0 ? "Already past" : fmtPct(decline)) + '</td><td><span class="flag ' + (breached ? "bad" : "ok") + '">' + (breached ? "Already above this level" : "Room available") + '</span></td></tr>';
+    if (breached) capHtml = capHtml.replace(money(addl, d.units), "-" + money(-addl, d.units).replace("-",""));
+  });
+  $("cap-body").innerHTML = capHtml;
+  /* Headroom */
+  if (d.ebitda && d.debt !== null && d.interest){
+    var levFloor = d.debt / 4, levCushion = d.ebitda - levFloor, levPct = levCushion / d.ebitda;
+    var covFloor = 2 * d.interest, covCushion = d.ebitda - covFloor, covPct = covCushion / d.ebitda;
+    function setHeadroom(prefix, cushion, pctv, floor, kind){
+      var valEl = $(prefix + "-val"), txtEl = $(prefix + "-text"), mEl = $(prefix + "-meter");
+      if (cushion >= 0){
+        valEl.textContent = money(cushion, d.units) + " of EBITDA cushion";
+        txtEl.textContent = "EBITDA can fall " + fmtPct(pctv) + " (to " + money(floor, d.units) + ") before the " + kind + " threshold is hit.";
+        mEl.style.width = Math.min(100, Math.max(4, pctv * 100)) + "%";
+        mEl.className = pctv < 0.15 ? "warn" : "";
+      } else {
+        valEl.textContent = "Already past the threshold";
+        txtEl.textContent = "EBITDA would need to rise by " + money(-cushion, d.units) + " (to " + money(floor, d.units) + ") to get back inside the " + kind + " threshold.";
+        mEl.style.width = "100%"; mEl.className = "bad";
+      }
+    }
+    setHeadroom("hr-lev", levCushion, levPct, levFloor, "4.0x leverage");
+    setHeadroom("hr-cov", covCushion, covPct, covFloor, "2.0x coverage");
+  }
+  /* Stress tests */
+  var floating = Math.min(100, Math.max(0, d.floating || 0)) / 100;
+  var rateAdd = (d.debt || 0) * floating * 0.02;
+  var scenarios = [];
+  if (d.ebitda && d.interest && d.debt !== null){
+    scenarios = [
+      {label:"Base case", ebitda:d.ebitda, interest:d.interest},
+      {label:"EBITDA down 20%", ebitda:d.ebitda*0.8, interest:d.interest},
+      {label:"EBITDA down 40%", ebitda:d.ebitda*0.6, interest:d.interest},
+      {label:"Rates up 200bp on floating debt", ebitda:d.ebitda, interest:d.interest + rateAdd},
+      {label:"Combined: EBITDA down 20% and rates up", ebitda:d.ebitda*0.8, interest:d.interest + rateAdd}
+    ];
+  }
+  var sHtml = "", firstBreak = null;
+  scenarios.forEach(function(sc, i){
+    var lev = sc.ebitda ? d.debt / sc.ebitda : null;
+    var cov = sc.interest ? sc.ebitda / sc.interest : null;
+    var levBreak = lev !== null && lev > 4, covBreak = cov !== null && cov < 2;
+    var flag = levBreak && covBreak ? "Both break" : levBreak ? "Leverage breaks" : covBreak ? "Coverage breaks" : "Holds";
+    if ((levBreak || covBreak) && firstBreak === null && i > 0) firstBreak = sc.label + " (" + flag.toLowerCase() + ")";
+    sHtml += '<tr' + (levBreak || covBreak ? ' class="break"' : "") + '><td>' + sc.label + '</td><td class="num">' + money(sc.ebitda, d.units) + '</td><td class="num">' + money(sc.interest, d.units) + '</td><td class="num">' + fmtX(lev) + '</td><td class="num">' + fmtX(cov) + '</td><td><span class="flag ' + (levBreak || covBreak ? "bad" : "ok") + '">' + flag + '</span></td></tr>';
+  });
+  $("stress-body").innerHTML = sHtml || '<tr><td colspan="6">Enter EBITDA, interest, and debt to run the stress tests.</td></tr>';
+  $("stress-note").textContent = scenarios.length ? (firstBreak ? "First break: " + firstBreak + ". The rate shock alone adds " + money(rateAdd, d.units) + " of annual interest on the floating share at plus 200 basis points." : "No scenario here breaks either threshold. The rate shock alone adds " + money(rateAdd, d.units) + " of annual interest on the floating share.") : "";
+  /* Charts */
+  if (scenarios.length){
+    var short = ["Base","EBITDA -20%","EBITDA -40%","Rates +200bp","Combined"];
+    barChart($("chart-lev"), scenarios.map(function(sc, i){ return {label: short[i], value: sc.ebitda ? d.debt / sc.ebitda : null}; }), 4, true);
+    barChart($("chart-cov"), scenarios.map(function(sc, i){ return {label: short[i], value: sc.interest ? sc.ebitda / sc.interest : null}; }), 2, false);
+  }
+}
+
+function loadSample(key){
+  var s = SAMPLES[key];
+  $("f-name").value = s.name;
+  $("f-units").value = s.units;
+  FIELDS.forEach(function(f){ $("f-" + f).value = s[f]; });
+  ["healthy","leveraged","distressed"].forEach(function(k){
+    $("btn-" + k).setAttribute("aria-pressed", k === key ? "true" : "false");
+  });
+  render();
+}
+$("btn-healthy").addEventListener("click", function(){ loadSample("healthy"); });
+$("btn-leveraged").addEventListener("click", function(){ loadSample("leveraged"); });
+$("btn-distressed").addEventListener("click", function(){ loadSample("distressed"); });
+$("inputs").addEventListener("input", function(){
+  ["healthy","leveraged","distressed"].forEach(function(k){ $("btn-" + k).setAttribute("aria-pressed","false"); });
+  render();
+});
+$("f-units").addEventListener("change", render);
+render();
+})();
+</script>
+</body>
+</html>
